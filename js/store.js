@@ -41,6 +41,7 @@ export const store = {
   deleteDesign: (id) => tx('designs', 'readwrite', (s) => s.delete(id)),
   getState: (key) => tx('state', 'readonly', (s) => s.get(key)),
   putState: (key, v) => tx('state', 'readwrite', (s) => s.put(v, key)),
+  deleteState: (key) => tx('state', 'readwrite', (s) => s.delete(key)),
   async persist() {
     try { if (navigator.storage && navigator.storage.persist) return await navigator.storage.persist(); } catch (e) { /* ignore */ }
     return false;

@@ -314,6 +314,44 @@ KiCad instead, import the netlist (Pcbnew → File → Import → Netlist), plac
 fabrication outputs, or import into EasyEDA and order from JLCPCB. Custom parts can carry `footprint`, `nums`
 (pad numbers per pin) and `functional` / `fabSkip` flags so they export correctly.
 
+## Build agent (AI assistant)
+
+The **✦ Agent** button opens an electronics design assistant powered by Claude models through the Anthropic
+API. It can see and use the whole app: it reads the schematic, nets and simulation results, looks at the
+screen (schematic viewport, board and PCB views, reference and course pages), searches the parts library,
+runs every calculator in Tools, reads the Reference library and course, and — when you allow it — draws and
+edits circuits, creates breadboard / perfboard / PCB layouts, routes PCBs and records build and debug status.
+
+- **Modes:** *Reference* (read-only advice, reviews, explanations), *Collaborate* (each change is shown as an
+  approval card — approve, decline, or tell it what to do instead) and *Build* (works directly). Every change
+  goes through the app's undo history. Replacing a design with unsaved changes always asks first.
+- **Asks instead of guessing:** the agent asks clarifying questions with tap-to-answer options whenever a
+  requirement, value or reading is unclear.
+- **Photos:** attach photos (camera or library), paste images, or attach the current view. The
+  *picture → schematic* skill reads a schematic, sketch, breadboard or PCB photo, confirms unclear values with
+  you, then draws it as an editable schematic (`build_circuit`: components + named nets, auto-laid-out with
+  wires and net labels).
+- **Web:** optional web search and page reading for datasheets, specs and application notes, with sources
+  listed under each answer.
+- **Settings** (gear button): API key, model (Claude Opus 5.5 default, Sonnet 5.5, Haiku 5.5, Fable 5.2,
+  Opus 5, Sonnet 5 or any model ID; *Test key* lists the models your key can use), effort, maximum reply
+  length, web search on/off and lookups per reply, reasoning summaries, auto-attach the view. A running cost
+  estimate is shown under the composer. Chats are saved on the device (chat list button).
+
+**API key.** Create one in the Claude Console (platform.claude.com → API keys; usage is billed to that Console
+account, separately from any claude.ai plan). The key is stored only in this device's IndexedDB and sent only
+to `api.anthropic.com`, directly from the browser (the SDK's browser mode). Treat a device with a saved key
+like any device holding a credential; *Remove key* in settings deletes it. The agent needs an internet
+connection; the rest of the app stays fully offline.
+
+How it works: a streaming tool-use loop on the Messages API (`js/agent/agent.js`) using the official
+`@anthropic-ai/sdk`, bundled for the browser into `js/vendor/anthropic-sdk.js`. Tools run in the page
+(`js/agent/tools.js`), so in Collaborate mode each change waits for your approval. The system prompt
+(`js/agent/prompt.js`) is fixed per chat and cached; the current mode, view and selection are sent with each
+message. For Opus 5.5, Sonnet 5.5, Fable 5.2 and Opus 5, requests the model declines are retried
+automatically on a fallback model (server-side fallbacks); Haiku has no fallback, so a declined request just
+shows a notice.
+
 ## Deploy to GitHub Pages
 
 1. Push this repository to GitHub.
@@ -367,6 +405,8 @@ python3 -m http.server 8000   # then open http://localhost:8000
 | `js/courseView.js` | Course UI: modules, lessons, quizzes, projects |
 | `js/course/` | Course content (`modules-a.js`, `modules-b.js`) and project starter boards (`starters.js`) |
 | `js/ref/` | Reference entries (components, theory, PCB & RF) |
+| `js/agent/` | Build agent: loop (`agent.js`), app tools (`tools.js`), system prompt (`prompt.js`), panel UI (`agentView.js`) |
+| `js/vendor/anthropic-sdk.js` | Anthropic TypeScript SDK bundled for the browser (MIT) |
 | `sw.js`, `manifest.webmanifest` | Offline support and installability |
 
 ## Accuracy notes

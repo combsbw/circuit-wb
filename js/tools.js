@@ -887,3 +887,52 @@ function insertTemplate(app, t, fn) {
   app.editor.centerOn((x0 + x1) / 2 + dx, (y0 + y1) / 2 + dy);
   app.toast('Inserted — probes placed. Open Measure to see the live result.', () => app.setMode('measure'));
 }
+
+// ---------- programmatic access (used by the build agent) ----------
+const optsOf = (i) => (typeof i.options === 'function' ? i.options() : i.options);
+/** A plain description of every calculator: id, name, group and its inputs. */
+export function calcSpecs() {
+  return CALCS.map((c) => ({
+    id: c.id, name: c.name, group: c.group || 'general', interactive: !!c.custom, theory: THEORY_OF[c.id] || null,
+    inputs: (c.inputs || []).map((i) => ({ k: i.k, label: i.label, ...(i.options ? { options: optsOf(i) } : { unit: i.unit, range: i.range }), def: i.def })),
+  }));
+}
+/** Run a calculator with the given inputs (merged over its current values, which it keeps). */
+export function runCalc(app, id, inputs = {}) {
+  TAPP = app; setToolsApp(app);
+  autoBattery();
+  const calc = CALCS.find((c) => c.id === id);
+  if (!calc) throw new Error(`Unknown tool "${id}". Use list_tools to see the ids.`);
+  if (calc.custom) return { id, name: calc.name, interactive: true, note: 'This tool is interactive only; open it with navigate {target:"tool", id} for the user.' };
+  const v = vals(calc), bad = [];
+  for (const [k, x] of Object.entries(inputs || {})) {
+    const i = calc.inputs.find((q) => q.k === k);
+    if (!i) { bad.push(`unknown input "${k}"`); continue; }
+    if (i.options) {
+      const o = optsOf(i), m = o.find((s) => String(s).toLowerCase() === String(x).toLowerCase());
+      if (m == null) { bad.push(`${k} must be one of: ${o.join(' | ')}`); continue; }
+      v[k] = m; if (i.onSelect) i.onSelect(v, m);
+    } else {
+      const n = typeof x === 'number' ? x : parseEng(String(x));
+      if (!Number.isFinite(n)) { bad.push(`${k}: "${x}" is not a number`); continue; }
+      v[k] = n;
+    }
+  }
+  const r = calc.compute(v);
+  const out = { id, name: calc.name, inputs: { ...v }, main: r.main, rows: (r.rows || []).filter((x) => x[0] !== '__h'), warnings: r.warns || [], note: r.note || '', canInsert: !!r.insert };
+  for (const k of Object.keys(out.inputs)) if (k.startsWith('_')) delete out.inputs[k];
+  if (r.table) out.table = r.table;
+  if (bad.length) out.inputErrors = bad;
+  if (r.plot) { try { const b = r.plot(); if (b) out.simulated = `${b.summary.type} — ${b.summary.text}`; } catch { /* plot optional */ } }
+  return out;
+}
+/** Insert the circuit a calculator designs (with its current inputs) into the schematic. */
+export function insertCalc(app, id) {
+  const calc = CALCS.find((c) => c.id === id);
+  if (!calc || calc.custom) throw new Error(`Tool "${id}" cannot insert a circuit.`);
+  const r = calc.compute(vals(calc));
+  if (!r.insert) throw new Error(`Tool "${calc.name}" has no circuit to insert.`);
+  const before = new Set(app.doc.comps.map((c) => c.id));
+  insertTemplate(app, r.insert(), r.measure || (r.plot ? 'bode' : 'V'));
+  return app.doc.comps.filter((c) => !before.has(c.id)).map((c) => c.ref);
+}

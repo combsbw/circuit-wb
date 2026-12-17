@@ -23,6 +23,7 @@ import { newBoard, PHYSICAL, BOARD_TYPES } from './boards.js';
 import { openPartEditor, loadCustomParts, customDefsFor, adoptCustomDefs } from './partEditor.js';
 import { ldrR, photoI, coilValues, defaultProps } from './library.js';
 import { adcInfo } from './analysis.js';
+import { initAgent } from './agent/agentView.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -80,6 +81,7 @@ class App {
     this._updateTitle();
     store.persist();
     this._registerSW();
+    initAgent(this).catch((e) => console.warn('agent', e));
     window.addEventListener('resize', () => this.render());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.saveSession(true); });
     window.addEventListener('pagehide', () => this.saveSession(true));

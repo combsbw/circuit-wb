@@ -11,7 +11,7 @@ export async function loadCustomParts() {
   for (const d of list) registerCustomPart(d);
   return list;
 }
-async function saveList() {
+export async function saveList() {
   const list = Object.values(ICS).filter((d) => d.custom).map(serial);
   await store.putState('customParts', list);
 }
