@@ -1,5 +1,6 @@
 // Tools (calculators and designers): sliders + typed values. Filter & divider calculators run the real solver on a template
 // circuit and can insert it into the design.
+import { PCB_CALCS, PCB_THEORY } from './pcbtools.js';
 import { fmt, parseEng, nearestE, E12, E24 } from './units.js';
 import { newDesign, makeComp, addWire, uid, snap, nextRef, compBBox, designBBox } from './doc.js';
 import { Circuit } from './sim.js';
@@ -700,8 +701,8 @@ const rfCalc = {
   },
 };
 
-CALCS.push(decoupleCalc, sensorCalc, rfCalc, powerCalc, batteryCalc, chargerCalc);
-const THEORY_OF = { filter: 'theory-filters', opamp: 'theory-opamps', divider: 'theory-voltage-divider', led: 'theory-semiconductors', ohm: 'theory-ohms-law', react: 'theory-reactance-impedance', lm317: 'theory-power-supplies', 555: 'theory-oscillators-timers', gate: 'theory-transistor-switching', decap: 'theory-decoupling', sensor: 'theory-adc-sampling', rf: 'theory-rf-link-budget', power: 'theory-batteries-power-budget', battery: 'theory-batteries-power-budget', charger: 'theory-power-supplies' };
+CALCS.push(decoupleCalc, sensorCalc, rfCalc, powerCalc, batteryCalc, chargerCalc, ...PCB_CALCS);
+const THEORY_OF = { filter: 'theory-filters', opamp: 'theory-opamps', divider: 'theory-voltage-divider', led: 'theory-semiconductors', ohm: 'theory-ohms-law', react: 'theory-reactance-impedance', lm317: 'theory-power-supplies', 555: 'theory-oscillators-timers', gate: 'theory-transistor-switching', decap: 'theory-decoupling', sensor: 'theory-adc-sampling', rf: 'theory-rf-link-budget', power: 'theory-batteries-power-budget', battery: 'theory-batteries-power-budget', charger: 'theory-power-supplies', ...PCB_THEORY };
 
 function simTemplate(t) {
   try {
@@ -733,8 +734,10 @@ const fromSlider = (i, s) => {
 };
 const show = (i, x) => (i.unit === '' ? String(x) : fmt(x, i.unit, 4).replace(' ', ' '));
 
-export function openTools(app, tab) {
-  TAPP = app; setToolsApp(app);
+export const CALC_IDS = () => CALCS.map((c) => c.id);
+export const calcName = (id) => CALCS.find((c) => c.id === id)?.name || id;
+
+function autoBattery() {
   // battery tools start from the design's battery when there is one
   for (const id of ['battery', 'charger']) {
     const calc = CALCS.find((c) => c.id === id), inp = calc && calc.inputs.find((i) => i.k === 'src');
@@ -742,98 +745,112 @@ export function openTools(app, tab) {
     const vv = vals(calc), opts = inp.options();
     if (opts[1] && (vv.src === 'Custom' || !opts.includes(vv.src)) && !vv._auto) { vv.src = opts[1]; inp.onSelect(vv, opts[1]); vv._auto = true; }
   }
-  if (tab && CALCS.some((c) => c.id === tab)) state.tab = tab;
+}
+
+/** Render one tool into `el`. `nav(id)` is called when the tool links to another tool. */
+export function mountCalc(el, id, app, nav, opts = {}) {
+  TAPP = app; setToolsApp(app);
+  autoBattery();
+  const calc = CALCS.find((c) => c.id === id);
+  if (!calc) { el.innerHTML = `<div class="hint">Unknown tool “${esc(id)}”.</div>`; return; }
+  const scroller = () => el.closest('.modal-body, #modalBody, .cv-body') || el.parentElement || el;
   const render = () => {
-    const calc = CALCS.find((c) => c.id === state.tab);
     const v = vals(calc);
     const hidden = calc.hide ? calc.hide(v) : [];
-    let h = `<div class="tabs">${CALCS.map((c) => `<button data-tab="${c.id}" class="${c.id === state.tab ? 'on' : ''}">${esc(c.name)}</button>`).join('')}</div>`;
-    if (THEORY_OF[calc.id] && !calc.custom) h += `<div class="calc-theory"><span class="lnk" data-ref="${THEORY_OF[calc.id]}">📖 The theory behind this tool</span></div>`;
-    if (calc.custom) return h + `<div class="calc" id="customCalc">${calc.custom.render(app)}</div>`;
+    let h = '';
+    if (THEORY_OF[calc.id] && !calc.custom && !opts.noTheory) h += `<div class="calc-theory"><span class="lnk" data-ref="${THEORY_OF[calc.id]}">📖 The theory behind this tool</span></div>`;
+    if (calc.custom) return h + `<div class="calc customCalc">${calc.custom.render(app)}</div>`;
     h += `<div class="calc">`;
     for (const i of calc.inputs) {
       if (hidden.includes(i.k)) continue;
-      if (i.options) { const opts = typeof i.options === 'function' ? i.options() : i.options; if (!opts.includes(v[i.k])) v[i.k] = opts.includes(i.def) ? i.def : opts[0]; h += `<div class="ctl"><div class="top"><label>${esc(i.label)}</label><select class="inp" style="width:auto;flex:1" data-k="${i.k}">${opts.map((o) => `<option ${o === v[i.k] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></div></div>`; continue; }
+      if (i.options) { const o = typeof i.options === 'function' ? i.options() : i.options; if (!o.includes(v[i.k])) v[i.k] = o.includes(i.def) ? i.def : o[0]; h += `<div class="ctl"><div class="top"><label>${esc(i.label)}</label><select class="inp" style="width:auto;flex:1" data-k="${i.k}">${o.map((x) => `<option ${x === v[i.k] ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div></div>`; continue; }
       h += `<div class="ctl"><div class="top"><label>${esc(i.label)}</label><input class="inp" data-k="${i.k}" value="${esc(show(i, v[i.k]))}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></div><input type="range" min="0" max="1000" step="1" value="${toSlider(i, v[i.k])}" data-s="${i.k}"></div>`;
     }
-    h += `<div class="res" id="calcRes"></div></div>`;
+    h += `<div class="res calcRes" id="calcRes"></div></div>`;
     return h;
   };
-  const update = (body) => {
-    const calc = CALCS.find((c) => c.id === state.tab);
+  const update = () => {
     const v = vals(calc);
     const r = calc.compute(v);
     const big = String(r.main[1]).length > 26;
-    let h = `<div class="t2" style="color:var(--muted);font-size:13px">${esc(r.main[0])}</div><div class="big${big ? ' long' : ''}">${esc(r.main[1])}</div><dl class="kv">${(r.rows || []).map(([a, b]) => (a === '__h' ? `<dt class="sec">${esc(b)}</dt>` : `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`)).join('')}</dl>`;
+    let h = `<div class="t2" style="color:var(--muted);font-size:13px">${esc(r.main[0])}</div><div class="big${big ? ' long' : ''}">${esc(r.main[1])}</div>`;
+    if (r.svg) h += `<div class="tool-fig">${r.svg}</div>`;
+    h += `<dl class="kv">${(r.rows || []).map(([a, b]) => (a === '__h' ? `<dt class="sec">${esc(b)}</dt>` : `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`)).join('')}</dl>`;
     if (r.table) h += `<div class="rtw"><table class="rt"><thead><tr>${r.table.head.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${r.table.rows.map((row) => `<tr>${row.map((x) => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-    if (r.freqPlot) h += `<canvas class="plot" id="calcFreq" style="margin-top:10px"></canvas>`;
+    if (r.freqPlot) h += `<canvas class="plot calcFreq" id="calcFreq" style="margin-top:10px"></canvas>`;
     if (r.warns && r.warns.length) h += `<ul class="cw">${r.warns.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    if (r.plot) h += `<canvas class="plot" id="calcPlot" style="margin-top:10px"></canvas><div class="hint" id="calcSim"></div>`;
-    if (r.insert) h += `<div class="actions">${`<button class="btn pri" id="calcInsert">${icon('plus')}Insert into circuit</button>`}</div>`;
+    if (r.plot) h += `<canvas class="plot calcPlot" id="calcPlot" style="margin-top:10px"></canvas><div class="hint calcSim" id="calcSim"></div>`;
+    if (r.insert) h += `<div class="actions"><button class="btn pri calcInsert" id="calcInsert">${icon('plus')}Insert into circuit</button></div>`;
     if (r.note) h += `<div class="hint" style="font-size:12.5px">${esc(r.note)}</div>`;
-    const res = body.querySelector('#calcRes');
+    const res = el.querySelector('.calcRes');
     res.innerHTML = h;
-    if (r.freqPlot) { const cv = res.querySelector('#calcFreq'); if (cv) requestAnimationFrame(() => drawPlot(cv, r.freqPlot)); }
+    if (r.freqPlot) { const cv = res.querySelector('.calcFreq'); if (cv) requestAnimationFrame(() => drawPlot(cv, r.freqPlot)); }
     if (r.plot) {
       clearTimeout(update._t);
       update._t = setTimeout(() => {
         const b = r.plot();
-        const cv = res.querySelector('#calcPlot');
+        const cv = res.querySelector('.calcPlot');
         if (b && cv) {
           drawPlot(cv, { f: b.f, y1: b.db, y2: b.ph, y1Label: b.y1Label || 'dB', markers: [b.summary.fc, b.summary.f0].filter(Boolean) });
-          res.querySelector('#calcSim').innerHTML = `<b>Simulated:</b> ${esc(b.summary.type)} — ${esc(b.summary.text)}${b.extra ? '<br>' + b.extra : ''}`;
+          res.querySelector('.calcSim').innerHTML = `<b>Simulated:</b> ${esc(b.summary.type)} — ${esc(b.summary.text)}${b.extra ? '<br>' + b.extra : ''}`;
         }
       }, 60);
     }
-    const ins = res.querySelector('#calcInsert');
+    const ins = res.querySelector('.calcInsert');
     if (ins) ins.onclick = () => { insertTemplate(app, r.insert(), r.measure || (r.plot ? 'bode' : 'V')); };
   };
-  const bind = (body) => {
-    const on = body.querySelector('.tabs button.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
-    body.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { state.tab = b.dataset.tab; body.innerHTML = render(); bind(body); });
-    body.querySelectorAll('[data-ref]').forEach((b) => b.addEventListener('click', () => app.openReference?.(b.dataset.ref)));
-    const toolLinks = (root) => root.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => { state.tab = b.dataset.tool; body.innerHTML = render(); bind(body); body.scrollTop = 0; }));
-    toolLinks(body);
-    const calc = CALCS.find((c) => c.id === state.tab);
+  const links = (root) => {
+    root.querySelectorAll('[data-ref]').forEach((b) => b.addEventListener('click', () => app.openReference?.(b.dataset.ref)));
+    root.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => (nav ? nav(b.dataset.tool) : openTools(app, b.dataset.tool))));
+  };
+  const bind = () => {
+    links(el);
     if (calc.custom) {
-      const el = body.querySelector('#customCalc');
-      const rerender = () => { const y = body.scrollTop; el.innerHTML = calc.custom.render(app); calc.custom.bind(el, app, rerender); el.querySelectorAll('[data-ref]').forEach((b) => b.addEventListener('click', () => app.openReference?.(b.dataset.ref))); toolLinks(el); body.scrollTop = y; };
-      calc.custom.bind(el, app, rerender);
+      const host = el.querySelector('.customCalc');
+      const rerender = () => { const sc = scroller(), y = sc.scrollTop; host.innerHTML = calc.custom.render(app); calc.custom.bind(host, app, rerender); links(host); sc.scrollTop = y; };
+      calc.custom.bind(host, app, rerender);
       return;
     }
     const v = vals(calc);
-    body.querySelectorAll('select[data-k]').forEach((s) => s.onchange = () => { v[s.dataset.k] = s.value; const i = calc.inputs.find((x) => x.k === s.dataset.k); if (i && i.onSelect) i.onSelect(v, s.value); body.innerHTML = render(); bind(body); });
-    body.querySelectorAll('input[data-s]').forEach((s) => s.oninput = () => {
+    el.querySelectorAll('select[data-k]').forEach((s) => s.onchange = () => { v[s.dataset.k] = s.value; const i = calc.inputs.find((x) => x.k === s.dataset.k); if (i && i.onSelect) i.onSelect(v, s.value); const sc = scroller(), y = sc.scrollTop; el.innerHTML = render(); bind(); sc.scrollTop = y; });
+    el.querySelectorAll('input[data-s]').forEach((s) => s.oninput = () => {
       const i = calc.inputs.find((x) => x.k === s.dataset.s);
       v[i.k] = fromSlider(i, +s.value);
-      const t = body.querySelector(`input[data-k="${i.k}"]`); if (t) t.value = show(i, v[i.k]);
-      update(body);
+      const t = el.querySelector(`input[data-k="${i.k}"]`); if (t) t.value = show(i, v[i.k]);
+      update();
     });
-    body.querySelectorAll('input.inp[data-k]').forEach((t) => {
-      const commit = () => {
+    el.querySelectorAll('input.inp[data-k]').forEach((t) => {
+      const parse = () => {
         const i = calc.inputs.find((x) => x.k === t.dataset.k);
         const x = parseEng(t.value);
-        if (!Number.isFinite(x) || (x <= 0 && !i.allowZero && i.log)) { t.classList.add('bad'); return; }
-        t.classList.remove('bad');
-        v[i.k] = x;
-        const s = body.querySelector(`input[data-s="${i.k}"]`); if (s) s.value = toSlider(i, x);
-        update(body);
+        if (!Number.isFinite(x) || (x <= 0 && !i.allowZero && i.log)) return null;
+        return [i, x];
       };
-      t.onchange = commit;
-      t.oninput = () => {
-        const i = calc.inputs.find((x) => x.k === t.dataset.k);
-        const x = parseEng(t.value);
-        if (!Number.isFinite(x) || (x <= 0 && !i.allowZero && i.log)) return;
-        t.classList.remove('bad');
-        v[i.k] = x;
-        const sl = body.querySelector(`input[data-s="${i.k}"]`); if (sl) sl.value = toSlider(i, x);
-        update(body);
-      };
-      t.onkeydown = (e) => { if (e.key === 'Enter') { commit(); t.blur(); } };
+      const apply = ([i, x]) => { t.classList.remove('bad'); v[i.k] = x; const s = el.querySelector(`input[data-s="${i.k}"]`); if (s) s.value = toSlider(i, x); update(); };
+      t.onchange = () => { const r = parse(); if (!r) { t.classList.add('bad'); return; } apply(r); };
+      t.oninput = () => { const r = parse(); if (r) apply(r); };
+      t.onkeydown = (e) => { if (e.key === 'Enter') { t.onchange(); t.blur(); } };
     });
-    update(body);
+    update();
   };
-  app.openModal('Tools', render(), bind);
+  el.innerHTML = render();
+  bind();
+}
+
+export function openTools(app, tab) {
+  TAPP = app; setToolsApp(app);
+  if (tab && CALCS.some((c) => c.id === tab)) state.tab = tab;
+  const tabs = () => {
+    const btn = (c) => `<button data-tab="${c.id}" class="${c.id === state.tab ? 'on' : ''}">${esc(c.name)}</button>`;
+    return `<div class="tabs">${CALCS.filter((c) => c.group !== 'pcb').map(btn).join('')}</div><div class="tabs tabs-pcb"><span class="tabs-lbl">PCB &amp; RF</span>${CALCS.filter((c) => c.group === 'pcb').map(btn).join('')}</div>`;
+  };
+  const show1 = (body) => {
+    body.innerHTML = tabs() + '<div class="calcHost"></div>';
+    body.querySelectorAll('.tabs button.on').forEach((on) => on.scrollIntoView({ block: 'nearest', inline: 'center' }));
+    body.querySelectorAll('[data-tab]').forEach((b) => b.onclick = () => { state.tab = b.dataset.tab; show1(body); });
+    mountCalc(body.querySelector('.calcHost'), state.tab, app, (id) => { state.tab = id; show1(body); body.scrollTop = 0; });
+  };
+  app.openModal('Tools', '', show1);
 }
 
 /** Merge a template design into the current document near the view centre. */

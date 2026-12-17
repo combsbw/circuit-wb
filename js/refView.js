@@ -2,11 +2,12 @@
 // Content lives in js/ref/*.js and is loaded on first open.
 import { icon } from './icons.js';
 import { PALETTE, ICS } from './library.js';
+import { calcName } from './tools.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const norm = (s) => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 
-export const CATS = ['Theory', 'Passive', 'Sources & symbols', 'Semiconductors', 'Optoelectronics & sensors', 'Analog ICs', 'Power', 'Digital & interface ICs', 'Microcontrollers & modules', 'Connectors & protection', 'Wiring & build'];
+export const CATS = ['Theory', 'PCB & RF', 'Passive', 'Sources & symbols', 'Semiconductors', 'Optoelectronics & sensors', 'Analog ICs', 'Power', 'Digital & interface ICs', 'Microcontrollers & modules', 'Connectors & protection', 'Wiring & build'];
 const FIELDS = [
   ['all', 'Everything'], ['purpose', 'Purpose & use'], ['how', 'How it works'], ['integration', 'Integration'], ['circuits', 'Circuits & function'],
   ['tips', 'Wiring tips'], ['traps', 'Traps & mistakes'], ['companions', 'Used with'], ['theory', 'Theory & formulas'],
@@ -16,9 +17,9 @@ const SECTION_TITLES = { purpose: 'What it is for', how: 'How it works', integra
 let DATA = null, BY_ID = new Map();
 async function load() {
   if (DATA) return DATA;
-  const mods = await Promise.all([import('./ref/theory.js'), import('./ref/components-a.js'), import('./ref/components-b.js')].map((p) => p.catch((e) => { console.warn(e); return {}; })));
-  const [t, a, b] = mods;
-  DATA = [...(t.REF_THEORY || []).map((e) => ({ ...e, kind: 'theory', cat: 'Theory' })), ...(a.REF_A || []), ...(b.REF_B || [])].map((e) => ({ kind: 'component', ...e }));
+  const mods = await Promise.all([import('./ref/theory.js'), import('./ref/components-a.js'), import('./ref/components-b.js'), import('./ref/pcb.js')].map((p) => p.catch((e) => { console.warn(e); return {}; })));
+  const [t, a, b, pc] = mods;
+  DATA = [...(t.REF_THEORY || []).map((e) => ({ ...e, kind: 'theory', cat: 'Theory' })), ...(pc.REF_PCB || []).map((e) => ({ ...e, kind: 'theory', cat: 'PCB & RF' })), ...(a.REF_A || []), ...(b.REF_B || [])].map((e) => ({ kind: 'component', ...e }));
   for (const e of DATA) {
     const list = (x) => (Array.isArray(x) ? x.join(' \n ') : x || '');
     e._f = {
@@ -142,7 +143,7 @@ function detailHtml() {
     if (e.formulas?.length) h += `<section class="rf-sec"><h3>Key formulas</h3><table class="rf-f">${e.formulas.map(([f, m]) => `<tr><td class="fx">${esc(f)}</td><td>${mark(m, toks)}</td></tr>`).join('')}</table></section>`;
     if (e.example) h += `<section class="rf-sec rf-ex"><h3>Worked example</h3><p>${mark(e.example, toks)}</p></section>`;
     h += items('Common misunderstandings', e.pitfalls, toks, 'rf-traps');
-    if (e.calculators?.length) h += `<section class="rf-sec"><h3>Try it</h3><div class="rf-chips">${e.calculators.map((c) => `<button class="btn small" data-calc="${esc(c)}">${icon('calc')}${esc(CALC_NAMES[c] || c)} tool</button>`).join('')}</div></section>`;
+    if (e.calculators?.length) h += `<section class="rf-sec"><h3>Try it</h3><div class="rf-chips">${e.calculators.map((c) => `<button class="btn small" data-calc="${esc(c)}">${icon('calc')}${esc(calcName(c))} tool</button>`).join('')}</div></section>`;
   } else {
     h += para(SECTION_TITLES.purpose, e.purpose, toks) + para(SECTION_TITLES.how, e.how, toks) + para(SECTION_TITLES.integration, e.integration, toks);
     h += items(SECTION_TITLES.circuits, e.circuits, toks) + items(SECTION_TITLES.tips, e.tips, toks, 'rf-tips') + items(SECTION_TITLES.traps, e.traps, toks, 'rf-traps') + items(SECTION_TITLES.companions, e.companions, toks);
@@ -153,7 +154,6 @@ function detailHtml() {
   if (rel.length) h += `<section class="rf-sec"><h3>Related</h3><div class="rf-chips">${rel.map((r) => `<button class="chip" data-go="${esc(r.id)}">${r.kind === 'theory' ? '📖 ' : ''}${esc(r.title)}</button>`).join('')}</div></section>`;
   return h;
 }
-const CALC_NAMES = { filter: 'Filters', opamp: 'Op-amp designer', divider: 'Voltage divider', led: 'LED resistor', ohm: "Ohm's law", react: 'Reactance', lm317: 'LM317', 555: '555 astable', gate: 'MOSFET gate drive', decap: 'Decoupling', sensor: 'Sensor → ADC', rf: 'RF link budget', power: 'Power budget', battery: 'Battery', charger: 'Charger & monitor' };
 function paletteFor(e) {
   const parts = new Set(e.parts || []), types = new Set(e.types || []);
   return PALETTE.filter((p) => (p.part && parts.has(p.part)) || (!p.part && types.has(p.type)) || (p.part && types.has(p.type) && !parts.size));
@@ -162,7 +162,7 @@ function paletteFor(e) {
 function render(focusSearch) {
   const inD = appRef ? inDesignIds() : new Set();
   const cats = ['All', ...(inD.size ? ['design'] : []), ...CATS];
-  root.querySelector('.rf-cats').innerHTML = cats.map((c) => `<button class="chip ${S.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${c === 'design' ? '★ In this design' : c === 'Theory' ? '📖 Theory' : esc(c)}</button>`).join('');
+  root.querySelector('.rf-cats').innerHTML = cats.map((c) => `<button class="chip ${S.cat === c ? 'on' : ''}" data-cat="${esc(c)}">${c === 'design' ? '★ In this design' : c === 'Theory' ? '📖 Theory' : c === 'PCB & RF' ? '📡 PCB & RF' : esc(c)}</button>`).join('');
   root.querySelector('.rf-fields').innerHTML = `<span>Search in</span>` + FIELDS.map(([k, n]) => `<button class="chip small ${S.field === k ? 'on' : ''}" data-field="${k}">${esc(n)}</button>`).join('');
   root.querySelector('.rf-list').innerHTML = listHtml();
   root.querySelector('.rf-detail').innerHTML = detailHtml();
@@ -174,7 +174,7 @@ function go(id) { if (S.id && S.id !== id) S.back.push(S.id); S.id = id; render(
 function build() {
   root = document.createElement('div');
   root.id = 'refView';
-  root.innerHTML = `<div class="rf-head"><h2>${icon('book')}Reference</h2><input class="inp rf-search" type="search" placeholder="Search parts, functions, tips, traps, theory…" autocapitalize="off" autocorrect="off" spellcheck="false"><button class="ib" data-rf="close" title="Close" aria-label="Close">${icon('x')}</button></div>
+  root.innerHTML = `<div class="rf-head"><h2>${icon('book')}Reference</h2><input class="inp rf-search" type="search" placeholder="Search parts, functions, tips, traps, theory…" autocapitalize="off" autocorrect="off" spellcheck="false"><div class="seg cv-switch"><button class="on">${icon('book')}Reference</button><button data-rf="course">${icon('cap')}Course</button></div><button class="ib" data-rf="close" title="Close" aria-label="Close">${icon('x')}</button></div>
     <div class="rf-cats"></div><div class="rf-fields"></div>
     <div class="rf-main"><div class="rf-list"></div><div class="rf-detail"></div></div>`;
   document.body.appendChild(root);
@@ -185,6 +185,7 @@ function build() {
   root.addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.rf === 'close') return closeReference();
+    if (b.dataset.rf === 'course') { closeReference(); appRef?.openCourse?.(); return; }
     if (b.dataset.rf === 'back') { S.id = S.back.pop() || null; render(); return; }
     if (b.dataset.cat) { S.cat = b.dataset.cat; render(); return; }
     if (b.dataset.field) { S.field = b.dataset.field; render(); return; }

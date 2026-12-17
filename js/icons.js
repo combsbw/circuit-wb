@@ -38,6 +38,10 @@ const P = {
   wave: '<path d="M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/>',
   log: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
+  pcb: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h4v4M17 17h-4v-4M7 17l3-3M17 7l-3 3"/><circle cx="7" cy="7" r="1.2"/><circle cx="17" cy="17" r="1.2"/><circle cx="7" cy="17" r="1.2"/><circle cx="17" cy="7" r="1.2"/>',
+  route: '<path d="M4 18h6l4-8h6"/><circle cx="4" cy="18" r="1.6"/><circle cx="20" cy="10" r="1.6"/>',
+  cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6"/>',
+  ruler: '<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>',
   book: '<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z"/>',
 };
 export function icon(name, cls = 'icon') {

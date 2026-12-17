@@ -16,6 +16,9 @@ import { openReference as openRef, closeReference as closeRef, isReferenceOpen, 
 import { EXAMPLES } from './examples.js';
 import { infoHtml } from './info.js';
 import { openBoard, closeBoard, isBoardOpen } from './boardView.js';
+import { openPcb, closePcb, isPcbOpen, newPcbFrom } from './pcbView.js';
+import { openCourse, closeCourse, isCourseOpen } from './courseView.js';
+import { onPcb } from './pcb.js';
 import { newBoard, PHYSICAL, BOARD_TYPES } from './boards.js';
 import { openPartEditor, loadCustomParts, customDefsFor, adoptCustomDefs } from './partEditor.js';
 import { ldrR, photoI, coilValues, defaultProps } from './library.js';
@@ -128,6 +131,8 @@ class App {
   _key(e) {
     if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; }
     if (isReferenceOpen()) { if (e.key === 'Escape') closeRef(); return; }
+    if (isCourseOpen()) { if (e.key === 'Escape' && $('#modal').hidden) closeCourse(); return; }
+    if (isPcbOpen()) { if (e.key === 'Escape') closePcb(); return; }
     if (isBoardOpen()) { if (e.key === 'Escape') closeBoard(); return; }
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? this.redo() : this.undo(); return; }
@@ -145,7 +150,7 @@ class App {
   }
 
   // ======================= document / history =======================
-  snapshot() { return JSON.stringify({ comps: this.doc.comps, wires: this.doc.wires, juncs: this.doc.juncs, status: this.doc.status, readings: this.doc.readings, boards: this.doc.boards || [] }); }
+  snapshot() { return JSON.stringify({ comps: this.doc.comps, wires: this.doc.wires, juncs: this.doc.juncs, status: this.doc.status, readings: this.doc.readings, boards: this.doc.boards || [], pcbs: this.doc.pcbs || [] }); }
   checkpoint() { this.undoStack.push(this.snapshot()); if (this.undoStack.length > 150) this.undoStack.shift(); this.redoStack = []; }
   cancelCheckpoint() { this.undoStack.pop(); }
   _restore(s) { Object.assign(this.doc, JSON.parse(s)); this.select({}, true); this.changed(null, { noUndo: true }); }
@@ -445,7 +450,7 @@ class App {
     if (s.comps.size === 1) return this.propSheet(this.comp([...s.comps][0]));
     if (s.comps.size > 1) {
       return `<div class="sh-head"><h3>${s.comps.size} components selected</h3></div>
-      <div class="actions">${this.btn('mkboard', 'Build board', 'chip', 'pri')}${(this.doc.boards || []).length ? this.btn('addtoboard', 'Add to board', 'chip') : ''}${this.boardsOf([...s.comps]).length ? this.btn('rmfromboard', 'Remove from board', 'x') : ''}${this.btn('power', 'Power', 'bolt')}${this.btn('rotate', 'Rotate', 'rotate')}${this.btn('dup', 'Duplicate', 'copy')}${this.btn('delete', 'Delete', 'trash', 'danger')}${this.btn('clearsel', 'Clear', 'x')}</div>
+      <div class="actions">${this.btn('mkboard', 'Build board', 'chip', 'pri')}${this.btn('mkpcb', 'PCB layout', 'pcb')}${(this.doc.boards || []).length ? this.btn('addtoboard', 'Add to board', 'chip') : ''}${this.boardsOf([...s.comps]).length ? this.btn('rmfromboard', 'Remove from board', 'x') : ''}${this.btn('power', 'Power', 'bolt')}${this.btn('rotate', 'Rotate', 'rotate')}${this.btn('dup', 'Duplicate', 'copy')}${this.btn('delete', 'Delete', 'trash', 'danger')}${this.btn('clearsel', 'Clear', 'x')}</div>
       <div class="hint"><b>Build board</b> lays these parts out on a new board. <b>Add to board</b> puts them on an existing board (or moves them from another one). <b>Remove from board</b> takes them off their board but keeps them in the design.${this.boardsLine([...s.comps])} In <b>Measure</b> mode you can analyse just this selection (“Isolate”).</div>`;
     }
     if (s.wire) {
@@ -970,6 +975,15 @@ class App {
         break;
       }
       case 'openboard': openBoard(this, el.dataset.id); break;
+      case 'mkpcb': case 'mkpcball': {
+        const ids = (name === 'mkpcb' ? selIds : this.doc.comps.map((c) => c.id)).filter((id) => { const c = this.comp(id); return c && onPcb(c); });
+        if (!ids.length) { this.toast('Select some real parts first'); return; }
+        const p = newPcbFrom(this, ids);
+        this.changed('pcb');
+        openPcb(this, p.id);
+        break;
+      }
+      case 'openpcb': openPcb(this, el.dataset.id); break;
       case 'rmfromboard': {
         const on = this.boardsOf(selIds);
         if (!on.length) { this.toast('Those parts are not on a board'); return; }
@@ -1296,7 +1310,16 @@ class App {
     h += `<div class="sec">Design → board</div><div class="actions">${nSel ? `<button class="btn pri" data-bm="sel">${icon('chip')}Build board from ${nSel} selected part${nSel === 1 ? '' : 's'}</button>` : ''}<button class="btn ${nSel ? '' : 'pri'}" data-bm="all" ${nAll ? '' : 'disabled'}>${icon('chip')}Build board from all ${nAll} parts</button></div>
       <div class="sec">Board → design</div><div class="actions"><button class="btn" data-bm="blank">${icon('plus')}New blank board</button></div>
       <div class="hint">On a blank board, add parts and tap their pins to connect them. The schematic is built from what you do on the board.</div>`;
+    const pcbs = this.doc.pcbs || [];
+    const nPcbSel = [...this.sel.comps].filter((id) => { const c = this.comp(id); return c && onPcb(c); }).length;
+    const nPcbAll = this.doc.comps.filter((c) => onPcb(c)).length;
+    h += `<div class="sec">Printed circuit boards</div><div class="hint">A <b>PCB layout</b> places real footprints on a board outline, routes copper traces, pours ground and checks the rules — then exports Gerbers, drill, BOM and pick-and-place files for a fab. New to it? <span class="lnk" data-course="1">🎓 Take the PCB &amp; RF course</span></div>`;
+    if (pcbs.length) h += `<div class="list">${pcbs.map((p) => `<div class="li" data-openpcb="${p.id}"><i class="dot" style="background:#16a34a"></i><div class="grow"><div class="t1">${esc(p.name)}</div><div class="t2">${p.w} × ${p.h} mm · ${p.layers} layers · ${p.compIds.length} parts · ${p.tracks.length} traces</div></div>${icon('pcb')}</div>`).join('')}</div>`;
+    h += `<div class="actions">${nPcbSel ? `<button class="btn" data-pm="sel">${icon('pcb')}PCB from ${nPcbSel} selected</button>` : ''}<button class="btn" data-pm="all" ${nPcbAll ? '' : 'disabled'}>${icon('pcb')}New PCB layout from all ${nPcbAll} parts</button></div>`;
     this.openModal('Boards', h, (body) => {
+      body.querySelector('[data-course]')?.addEventListener('click', () => { this.closeModal(); this.openCourse(); });
+      body.querySelectorAll('[data-openpcb]').forEach((el) => el.addEventListener('click', () => { this.closeModal(); openPcb(this, el.dataset.openpcb); }));
+      body.querySelectorAll('[data-pm]').forEach((el) => el.addEventListener('click', () => { this.closeModal(); this.act(el.dataset.pm === 'sel' ? 'mkpcb' : 'mkpcball'); }));
       body.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => { this.closeModal(); openBoard(this, el.dataset.open); }));
       body.querySelectorAll('[data-bm]').forEach((el) => el.addEventListener('click', () => {
         const k = el.dataset.bm;
@@ -1340,7 +1363,8 @@ class App {
       });
     });
   }
-  openReference(id) { if (!$('#modal').hidden) this.closeModal(); openRef(this, id); }
+  openReference(id) { if (!$('#modal').hidden) this.closeModal(); closeCourse(); openRef(this, id); }
+  openCourse(mid, page) { if (!$('#modal').hidden) this.closeModal(); closeRef(); openCourse(this, mid, page); }
 
   rename() {
     const n = prompt('Design name', this.doc.name);

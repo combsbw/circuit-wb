@@ -1,5 +1,5 @@
 // Offline-first service worker: precache the whole app, serve cache-first, refresh in background.
-const VERSION = 'cwb-v1.13.0';
+const VERSION = 'cwb-v1.14.0';
 const ASSETS = [
   './',
   './index.html',
@@ -33,6 +33,16 @@ const ASSETS = [
   './js/ref/components-b.js',
   './js/ref/theory.js',
   './js/units.js',
+  './js/rfmath.js',
+  './js/footprints.js',
+  './js/pcb.js',
+  './js/pcbView.js',
+  './js/pcbtools.js',
+  './js/courseView.js',
+  './js/course/modules-a.js',
+  './js/course/modules-b.js',
+  './js/course/starters.js',
+  './js/ref/pcb.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

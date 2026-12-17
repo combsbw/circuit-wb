@@ -252,18 +252,67 @@ S_USB in the ESP32 design to watch the power path switch between USB and battery
 - Export/import `.cwb.json`, back up all designs at once, and export SVG or PNG images. On iOS these go
   through the share sheet.
 
+## PCB designer
+
+Select parts and tap **PCB layout** in the sheet (or Boards → *Printed circuit boards → New PCB*) to lay the
+design out as a real 2-layer board. The layout stays linked to the schematic and is saved, and undone, with
+the design.
+
+- **Footprints** come from the fab table: chip passives 0201–1206, SOT-23/223, SOIC, QFN/LGA (with exposed
+  pads), TO-92/220, USB-C, pin headers, ESP32-S3-WROOM-1 (with its antenna keep-out) and a printed 2.4 GHz
+  trace antenna. Pads that stick out past the body count toward each part's courtyard.
+- **Placement**: drag, rotate, flip to the bottom, lock. *Auto-place* pulls connected parts together and puts
+  antennas on the top edge and connectors on the bottom edge.
+- **Routing**: draw traces on Top or Bottom with a width you choose (a via is dropped when you switch layer),
+  or press *Auto-route*. The router is a two-layer grid A* with rip-up and retry. It works on a finer grid
+  for 0.4–0.5 mm pitch chips, necks traces down onto fine-pitch pads, reserves a short straight escape out of
+  each fine-pitch pin, sizes power nets from the simulated current (IPC-2221), and drops a ground via beside
+  each SMD ground pad (via-in-pad for exposed pads) when there is a GND pour.
+- **Pours, stitching and fences**: pour GND on either or both layers, stitch the pour with a via grid, and
+  fence an RF trace with ground vias. Keep-out zones can be drawn by hand.
+- **Check (DRC)**: unrouted nets, clearance and shorts (exact circle and segment geometry), trace width
+  against current, board edge, antenna keep-outs, decoupling capacitor distance, crystal distance and copper
+  under the crystal, using the rules of the chosen fab preset (JLCPCB standard by default).
+- **Net / Layers / Goals tabs**: net length and estimated impedance (microstrip or grounded coplanar), layer
+  visibility, and project goals when the board came from the course.
+- **Export** writes a ZIP with Gerber RS-274X copper, mask, silkscreen and outline layers, an Excellon drill
+  file and JLCPCB BOM and CPL (pick-and-place) files. Simulation-only parts (`simOnly`) are left out.
+
+## PCB & RF tools
+
+The Tools dialog has a second tab row, **PCB & RF**: board stack-up, trace width for current, impedance
+(microstrip, stripline, coplanar, differential), via current and inductance, cross-talk, wavelength and
+electrical length, L-network matching, shielding-can leakage, crystal load capacitors, return-path slot
+radiation, decoupling loop inductance (with an |Z| plot) and an **antenna placement sandbox**: drag the
+module, battery, USB socket and screw around a board, choose pour and enclosure, and watch estimated
+efficiency and BLE range change. Each tool links to its theory page.
+
+## PCB & RF course
+
+Reference → **Course** (or Boards → *Take the PCB & RF course*) is a guided course in 14 modules, from first
+principles to RF and wireless: what a PCB is made of; current, heat and trace width; ground planes and
+return paths; placement; decoupling; signals that travel (impedance, USB and differential pairs); clocks and
+crystals; how antennas work; antenna placement and keep-outs; 50 Ω feeds and matching networks; shielding,
+interference and coexistence; power, ESD and the outside world; from layout to a real board; and a capstone
+wireless sensor tag.
+Each module has lessons with an interactive tool built in ("Try it"), a short quiz with instant feedback, and
+a **Build it** project. Starting a project loads a starter schematic, opens it in the PCB designer with a
+board outline and a list of goals (for example "the feed is 50 Ω ± 6 Ω", "L1 within 3 mm of the ANT pin",
+"nothing inside the antenna keep-out"), and ticks them off live as you work. Progress and quiz scores are
+saved on the device. The Reference section has a matching **PCB & RF** theory category (24 entries).
+
 ## PCB fab hand-off
 
-Files → **PCB fab export** turns the schematic into what a PCB tool needs: a **KiCad netlist** (`.net`) with
-footprints, pad numbers and nets, a **JLCPCB-format BOM** (Comment, Designator, Footprint, LCSC Part #) and a
-plain pin–net CSV. Footprints default by part (0402 / 0603 / 0805 by value, SOT-23, QFN …) and can be edited,
-as can pad numbers and LCSC part numbers. Rows marked ⚠ (functional symbols, polarised parts, guessed
+Files → **PCB fab export** turns the schematic into what other PCB tools need: a **KiCad netlist** (`.net`)
+with footprints, pad numbers and nets, a **JLCPCB-format BOM** (Comment, Designator, Footprint, LCSC Part #)
+and a plain pin–net CSV. Footprints default by part (0402 / 0603 / 0805 by value, SOT-23, QFN …) and can be
+edited, as can pad numbers and LCSC part numbers. Rows marked ⚠ (functional symbols, polarised parts, guessed
 footprints) must be checked: a symbol's pin numbers are not package pad numbers unless the part says so.
 
-The app has no copper layout, so it does not write Gerbers, drill files or pick-and-place data. Import the
-netlist into KiCad (Pcbnew → File → Import → Netlist), place and route, then Plot / Fabrication Outputs for
-Gerbers, drill and the `.pos` placement file, or import into EasyEDA and order from JLCPCB. Custom parts can
-carry `footprint`, `nums` (pad numbers per pin) and `functional` / `fabSkip` flags so they export correctly.
+To lay the board out here, use the PCB designer above, which exports Gerbers, drill and CPL directly. To use
+KiCad instead, import the netlist (Pcbnew → File → Import → Netlist), place and route, then plot the
+fabrication outputs, or import into EasyEDA and order from JLCPCB. Custom parts can carry `footprint`, `nums`
+(pad numbers per pin) and `functional` / `fabSkip` flags so they export correctly.
 
 ## Deploy to GitHub Pages
 
@@ -310,6 +359,14 @@ python3 -m http.server 8000   # then open http://localhost:8000
 | `js/partEditor.js` | Custom part / board editor and library |
 | `js/boards.js` | Board designer: footprints, optimiser, perfboard router, verification, build steps |
 | `js/boardView.js` | Board designer UI |
+| `js/rfmath.js` | Impedance, trace width, via, wavelength, skin depth, matching and cross-talk maths |
+| `js/footprints.js` | Footprint pad geometry and stroke-font silkscreen text |
+| `js/pcb.js` | PCB engine: model, connectivity, DRC, goals, auto-place, auto-route, pours, Gerber/drill/CPL |
+| `js/pcbView.js` | PCB designer UI |
+| `js/pcbtools.js` | PCB & RF tools and the antenna placement sandbox |
+| `js/courseView.js` | Course UI: modules, lessons, quizzes, projects |
+| `js/course/` | Course content (`modules-a.js`, `modules-b.js`) and project starter boards (`starters.js`) |
+| `js/ref/` | Reference entries (components, theory, PCB & RF) |
 | `sw.js`, `manifest.webmanifest` | Offline support and installability |
 
 ## Accuracy notes

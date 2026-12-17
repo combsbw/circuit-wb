@@ -526,7 +526,7 @@ Object.assign(ICS, {
     units: [{ k: 'mod', vcc: 'VDD', gnd: 'GND', i: 0.9e-3, vnom: 3.3 }],
     specs: [['Accel', '±2/4/8/16 g'], ['Gyro', '±125…±2000 dps'], ['I²C', '0x6A (SA0 low) / 0x6B'], ['Supply', 'VDD 1.71–3.6 V, VDDIO 1.62–3.6 V'], ['Current', '0.9 mA both on, 6 µA power-down']],
     notes: 'CS high selects I²C. Pin order follows the ST LGA-14 numbering — verify against the datasheet.' },
-  'QMC5883P': { cat: 'Sensors', name: 'QMC5883P', desc: '3-axis magnetometer, I²C 0x2C (newer QMC5883L successor)', pkg: 'LGA-16 3×3 mm', layout: 'dip',
+  'QMC5883P': { cat: 'Sensors', name: 'QMC5883P', desc: '3-axis magnetometer, I²C 0x2C (newer QMC5883L successor)', pkg: 'LGA-16 3×3 mm', layout: 'dip', footprint: 'Package_LGA:LGA-16_3x3mm_P0.5mm', functional: true, padNums: ['1', '16', '2', '13', '9', '15', '3', '4'],
     pins: [['SCL', 'in'], ['SDA', 'io'], ['VDD', 'pwr'], ['VDDIO', 'pwr'], ['GND', 'gnd'], ['INT', 'out'], ['NC', 'nc'], ['NC', 'nc']],
     units: [{ k: 'mod', vcc: 'VDD', gnd: 'GND', i: 0.2e-3, vnom: 3.3 }],
     specs: [['Range', '±30 G / ±8 G'], ['I²C', '0x2C'], ['Supply', '2.5–3.6 V'], ['ODR', 'up to 200 Hz']], notes: 'Functional pin list (not package pad numbers).' },

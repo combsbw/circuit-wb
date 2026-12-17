@@ -16,7 +16,7 @@ export const FP_SUGGEST = [
   'LED_SMD:LED_0603_1608Metric', 'Diode_SMD:D_SOD-123', 'Diode_SMD:D_SOD-323',
   'Package_TO_SOT_SMD:SOT-23', 'Package_TO_SOT_SMD:SOT-23-5', 'Package_TO_SOT_SMD:SOT-23-6', 'Package_TO_SOT_SMD:SOT-223-3_TabPin2',
   'Package_SO:SOIC-8_3.9x4.9mm_P1.27mm', 'Package_SO:TSSOP-16_4.4x5mm_P0.65mm', 'Package_SO:MSOP-10_3x3mm_P0.5mm', 'Package_DIP:DIP-8_W7.62mm',
-  'Package_DFN_QFN:QFN-48-1EP_6x6mm_P0.4mm_EP4.6x4.6mm', 'Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.7x1.7mm', 'Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y',
+  'Package_DFN_QFN:QFN-48-1EP_6x6mm_P0.4mm_EP4.6x4.6mm', 'Package_DFN_QFN:QFN-16-1EP_3x3mm_P0.5mm_EP1.7x1.7mm', 'Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y', 'Package_LGA:LGA-16_3x3mm_P0.5mm',
   'Crystal:Crystal_SMD_3215-2Pin_3.2x1.5mm', 'Crystal:Crystal_SMD_2016-4Pin_2.0x1.6mm',
   'Button_Switch_SMD:SW_SPST_FSMSM', 'Connector_PinHeader_1.27mm:PinHeader_1x04_P1.27mm_Vertical', 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical',
   'TestPoint:TestPoint_Pad_D1.0mm',
@@ -52,13 +52,20 @@ export function defaultFootprint(c) {
         const pads = d.nums ? d.nums.map((n) => String(n)) : nums;
         return { fp: d.footprint || '', pads, status: d.functional || !d.footprint ? 'check' : 'ok', why: d.functional ? 'pin numbers in the symbol are NOT package pad numbers — enter the real pads' : !d.footprint ? 'no footprint chosen' : '' };
       }
-      if (d.footprint) return { fp: d.footprint, pads: nums, status: 'ok' };
+      if (d.footprint) return d.padNums ? { fp: d.footprint, pads: d.padNums, status: 'check', why: 'pad numbers are a best guess from a similar part — check them against the datasheet land pattern' } : { fp: d.footprint, pads: nums, status: 'ok' };
       if (d.layout === 'header') return { fp: `Connector_PinHeader_2.54mm:PinHeader_1x${pins.length}_P2.54mm_Vertical`, pads: nums, status: 'check', why: 'a module on headers — pick a footprint for the module' };
       const hit = PKG_FP.find(([re]) => re.test(d.pkg || ''));
       return { fp: hit ? hit[1] : '', pads: nums, status: hit ? 'ok' : 'check', why: hit ? '' : 'package not recognised' };
     }
     case 'reg': { const m = PARTS[c.props.part] || {}; const hit = PKG_FP.find(([re]) => re.test(m.pkg || '')); return { fp: hit ? hit[1] : 'Package_TO_SOT_SMD:SOT-23', pads: pins.map((p) => p.num), status: hit && /SOT/.test(m.pkg || '') && m.nums ? 'ok' : 'check', why: `pad numbers follow the library's ${m.pkg || ''} package — check them against the footprint you choose (SMD versions number the pins differently)` }; }
     case 'opamp': return { fp: 'Package_TO_SOT_SMD:SOT-23-5', pads: sequential, status: 'check', why: 'symbol pins are not package pads' };
+    case 'npn': case 'pnp': case 'nmos': case 'pmos': {
+      const m = PARTS[c.props.part] || {};
+      const po = m.pinout || [];
+      const pads = pins.map((p) => { const hit = po.find(([, n]) => n.trim()[0] === p.name[0]); return hit ? hit[0] : ''; });
+      const fp = /SOT-?23/.test(m.pkg || '') ? 'Package_TO_SOT_SMD:SOT-23' : /TO-?220/.test(m.pkg || '') ? 'Package_TO_SOT_THT:TO-220-3_Vertical' : /TO-?247/.test(m.pkg || '') ? 'Package_TO_SOT_THT:TO-247-3_Vertical' : /TO-?92/.test(m.pkg || '') ? 'Package_TO_SOT_THT:TO-92_Inline' : '';
+      return { fp, pads, status: fp && pads.every(Boolean) ? 'ok' : 'check', why: fp ? '' : 'choose a footprint' };
+    }
     default: return { fp: '', pads: pins.map((p) => p.num), status: 'check', why: 'choose a footprint' };
   }
 }
@@ -68,7 +75,7 @@ export function fabRows(doc) {
   const ov = doc.fab || {};
   const rows = [], skipped = [], offboard = [];
   for (const c of doc.comps) {
-    if (!TYPES[c.type] || TYPES[c.type].noRef) continue;
+    if (!TYPES[c.type] || TYPES[c.type].noRef || c.props?.simOnly) continue;
     if (!PHYSICAL(c)) { offboard.push(c); continue; }
     const base = defaultFootprint(c);
     if (base.skip) { skipped.push({ c, why: base.why }); continue; }

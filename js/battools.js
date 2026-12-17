@@ -181,7 +181,7 @@ function chargerTemplate(v, p) {
   const { put, lab, gnd, shunt, between, vert } = B;
   // USB input (simulation source + switch) and connector
   const vu = put('vdc', 0, 120, { volts: '5', rint: '0.1' }); gnd(vu, 1);
-  const sw = put('switch', 80, 60, { closed: true }); addWire(B.d, { c: vu.id, p: 0 }, { c: sw.id, p: 0 }); lab(sw, 1, 'VBUS');
+  const sw = put('switch', 80, 60, { closed: true, simOnly: true }); addWire(B.d, { c: vu.id, p: 0 }, { c: sw.id, p: 0 }); lab(sw, 1, 'VBUS');
   vu.ref = 'V_USB'; sw.ref = 'S_USB';
   if (v.input !== '5 V pads') {
     const usbc = v.input === 'USB-C';
